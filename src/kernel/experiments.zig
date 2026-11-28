@@ -13,6 +13,12 @@ pub const Experiment = enum {
     exp7_timer_non_aeoi,
     exp8_timer_manual_eoi,
     exp9_nested_irq_overflow,
+    exp10_nested_limit_int_gate,
+    exp11_nested_limit_trap_gate,
+    exp12_nested_limit_aeoi,
+    exp13_kbd_scancodes,
+    exp14_timer_and_kbd,
+    exp15_timer_hang_blocks_kbd,
 };
 
 pub fn run(allocator: std.mem.Allocator, comptime exp: Experiment) noreturn {
@@ -98,6 +104,42 @@ pub fn run(allocator: std.mem.Allocator, comptime exp: Experiment) noreturn {
 
             StiAndHalt();
         },
+
+        .exp10_nested_limit_int_gate => {
+            interrupts.setup(allocator, .{ .aeoi = false, .should_send_eoi = false }) catch unreachable;
+
+            drivers.pit.init(100) catch unreachable;
+            interrupts.handler.register(.timer, timerNestedLimitIntHandler);
+
+            StiAndHalt();
+        },
+
+        .exp11_nested_limit_trap_gate => {
+            interrupts.setup(allocator, .{
+                .aeoi = false,
+                .force_trap = true,
+                .should_send_eoi = false,
+            }) catch unreachable;
+            drivers.pit.init(100) catch unreachable;
+            interrupts.handler.register(.timer, timerNestedLimitTrapHandler);
+
+            StiAndHalt();
+        },
+
+        .exp12_nested_limit_aeoi => {
+            interrupts.setup(allocator, .{ .aeoi = true }) catch unreachable;
+
+            drivers.pit.init(100) catch unreachable;
+            interrupts.handler.register(.timer, timerNestedLimitAeoiHandler);
+
+            StiAndHalt();
+        },
+
+        .exp13_kbd_scancodes => {},
+
+        .exp14_timer_and_kbd => {},
+
+        .exp15_timer_hang_blocks_kbd => {},
     }
 }
 
@@ -116,6 +158,8 @@ fn timerIncPrintEndless() noreturn {
     }
 }
 
+const NESTED_LIMIT: u32 = 15;
+
 var global_ticks = std.atomic.Value(u32).init(0);
 
 fn timerPrintHandler(_: *interrupts.Context) void {
@@ -129,6 +173,10 @@ fn timerZeroHandler(_: *interrupts.Context) void {
 
 fn timerPrintEoiHandler(ctx: *interrupts.Context) void {
     timerPrintHandler(ctx);
+    sendEoiToTimer();
+}
+
+fn sendEoiToTimer() void {
     if (interrupts.InterruptVector.timer.toPicIrq()) |irq| {
         interrupts.pic.sendEOI(@backingInt(irq));
     }
@@ -137,4 +185,38 @@ fn timerPrintEoiHandler(ctx: *interrupts.Context) void {
 fn timerNestedOverflowHandler(ctx: *interrupts.Context) void {
     timerPrintEoiHandler(ctx);
     StiAndHalt();
+}
+
+fn timerNestedLimitIntHandler(_: *interrupts.Context) void {
+    const val = global_ticks.fetchAdd(1, .monotonic) +% 1;
+    printer.getWriter().print("{d} ", .{val}) catch {};
+    if (val < NESTED_LIMIT) {
+        sendEoiToTimer();
+        asm volatile ("sti");
+    }
+    while (true) {
+        asm volatile ("");
+    }
+}
+
+fn timerNestedLimitTrapHandler(_: *interrupts.Context) void {
+    const val = global_ticks.fetchAdd(1, .monotonic) +% 1;
+    printer.getWriter().print("{d} ", .{val}) catch {};
+    if (val < NESTED_LIMIT) {
+        sendEoiToTimer();
+    }
+    while (true) {
+        asm volatile ("");
+    }
+}
+
+fn timerNestedLimitAeoiHandler(_: *interrupts.Context) void {
+    const val = global_ticks.fetchAdd(1, .monotonic) +% 1;
+    printer.getWriter().print("{d} ", .{val}) catch {};
+    if (val < NESTED_LIMIT) {
+        asm volatile ("sti");
+    }
+    while (true) {
+        asm volatile ("");
+    }
 }
