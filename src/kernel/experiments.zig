@@ -19,9 +19,14 @@ pub const Experiment = enum {
     exp13_kbd_scancodes,
     exp14_timer_and_kbd,
     exp15_timer_hang_blocks_kbd,
+    exp16_kbd_hang_blocks_timer,
+    exp17_kbd_sti_hang_allows_timer,
+    exp18_trap_timer_hang_blocks_kbd,
+    exp19_trap_kbd_hang_allows_timer,
+    exp20_delayed_irq_latch,
 };
 
-pub fn run(allocator: std.mem.Allocator, comptime exp: Experiment) noreturn {
+pub fn run(allocator: std.mem.Allocator, comptime exp: Experiment) !noreturn {
     switch (exp) {
         .exp1_hang => {
             interrupts.setup(allocator, .{ .aeoi = false }) catch unreachable;
@@ -135,11 +140,106 @@ pub fn run(allocator: std.mem.Allocator, comptime exp: Experiment) noreturn {
             StiAndHalt();
         },
 
-        .exp13_kbd_scancodes => {},
+        .exp13_kbd_scancodes => {
+            interrupts.setup(allocator, .{ .aeoi = true }) catch unreachable;
 
-        .exp14_timer_and_kbd => {},
+            drivers.ps2.init() catch unreachable;
+            drivers.keyboard.init(allocator) catch unreachable;
+            interrupts.handler.register(.keyboard, kbdRawPrintHandler);
 
-        .exp15_timer_hang_blocks_kbd => {},
+            StiAndHalt();
+        },
+
+        .exp14_timer_and_kbd => {
+            interrupts.setup(allocator, .{ .aeoi = true }) catch unreachable;
+
+            try drivers.pit.init(100);
+            drivers.ps2.init() catch unreachable;
+            drivers.keyboard.init(allocator) catch unreachable;
+
+            interrupts.handler.register(.timer, timerPrintHandler);
+            interrupts.handler.register(.keyboard, kbdRawPrintHandler);
+
+            StiAndHalt();
+        },
+
+        .exp15_timer_hang_blocks_kbd => {
+            try interrupts.setup(allocator, .{ .aeoi = true });
+
+            try drivers.pit.init(100);
+            try drivers.ps2.init();
+            try drivers.keyboard.init(allocator);
+
+            interrupts.handler.register(.timer, timerPrintAndHangHandler);
+            interrupts.handler.register(.keyboard, kbdRawPrintHandler);
+
+            StiAndHalt();
+        },
+
+        .exp16_kbd_hang_blocks_timer => {
+            try interrupts.setup(allocator, .{ .aeoi = true });
+
+            try drivers.pit.init(100);
+            try drivers.ps2.init();
+            try drivers.keyboard.init(allocator);
+
+            interrupts.handler.register(.timer, timerPrintHandler);
+            interrupts.handler.register(.keyboard, kbdRawAndHangHandler);
+
+            StiAndHalt();
+        },
+
+        .exp17_kbd_sti_hang_allows_timer => {
+            try interrupts.setup(allocator, .{ .aeoi = true });
+
+            try drivers.pit.init(100);
+            try drivers.ps2.init();
+            try drivers.keyboard.init(allocator);
+
+            interrupts.handler.register(.timer, timerPrintHandler);
+            interrupts.handler.register(.keyboard, kbdRawStiAndHangHandler);
+
+            StiAndHalt();
+        },
+
+        .exp18_trap_timer_hang_blocks_kbd => {
+            try interrupts.setup(allocator, .{ .aeoi = false, .force_trap = true, .should_send_eoi = false });
+
+            try drivers.pit.init(100);
+            try drivers.ps2.init();
+            try drivers.keyboard.init(allocator);
+
+            interrupts.handler.register(.timer, timerPrintAndHangHandler);
+            interrupts.handler.register(.keyboard, kbdRawEoiHandler);
+
+            StiAndHalt();
+        },
+
+        .exp19_trap_kbd_hang_allows_timer => {
+            try interrupts.setup(allocator, .{ .aeoi = false, .force_trap = true, .should_send_eoi = false });
+
+            try drivers.pit.init(100);
+            try drivers.ps2.init();
+            try drivers.keyboard.init(allocator);
+
+            interrupts.handler.register(.timer, timerPrintEoiHandler);
+            interrupts.handler.register(.keyboard, kbdRawAndHangHandler);
+
+            StiAndHalt();
+        },
+
+        .exp20_delayed_irq_latch => {
+            try interrupts.setup(allocator, .{ .aeoi = true });
+
+            try drivers.pit.init(100);
+            try drivers.ps2.init();
+            try drivers.keyboard.init(allocator);
+
+            interrupts.handler.register(.timer, timerMaskAndDelayHandler);
+            interrupts.handler.register(.keyboard, kbdRawAndHangHandler);
+
+            StiAndHalt();
+        },
     }
 }
 
@@ -219,4 +319,53 @@ fn timerNestedLimitAeoiHandler(_: *interrupts.Context) void {
     while (true) {
         asm volatile ("");
     }
+}
+
+fn kbdRawPrintHandler(_: *interrupts.Context) void {
+    const scancode = drivers.ps2.readData() catch return;
+    printer.getWriter().print("[0x{x:0>2}] ", .{scancode}) catch {};
+}
+
+fn timerPrintAndHangHandler(ctx: *interrupts.Context) void {
+    timerPrintHandler(ctx);
+    while (true) {
+        asm volatile ("");
+    }
+}
+
+fn kbdRawAndHangHandler(ctx: *interrupts.Context) void {
+    kbdRawPrintHandler(ctx);
+    while (true) {
+        asm volatile ("");
+    }
+}
+
+fn kbdRawStiAndHangHandler(ctx: *interrupts.Context) void {
+    kbdRawPrintHandler(ctx);
+    StiAndHalt();
+}
+
+fn kbdRawEoiHandler(ctx: *interrupts.Context) void {
+    kbdRawPrintHandler(ctx);
+    if (interrupts.InterruptVector.keyboard.toPicIrq()) |irq| {
+        interrupts.pic.sendEOI(@backingInt(irq));
+    }
+}
+
+fn delay() void {
+    const w = printer.getWriter();
+    for (0..10) |i| {
+        for (0..10_000_000) |_| {
+            drivers.io.outb(0x80, 0x80);
+        }
+        w.print("{d} ", .{i}) catch {};
+    }
+    w.print("\n", .{}) catch {};
+}
+
+fn timerMaskAndDelayHandler(_: *interrupts.Context) void {
+    interrupts.pic.mask(.timer);
+    delay();
+    asm volatile ("sti");
+    delay();
 }

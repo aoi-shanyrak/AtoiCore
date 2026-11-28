@@ -14,7 +14,7 @@ var kernel_arena: allocator_undead.Arena = undefined;
 export fn kernelEntry() callconv(.c) noreturn {
     const allocator = kernelSetup();
 
-    experiments.run(allocator, .exp12_nested_limit_aeoi);
+    experiments.run(allocator, .exp20_delayed_irq_latch) catch |e| @panic(@errorName(e));
 }
 
 fn kernelSetup() std.mem.Allocator {
