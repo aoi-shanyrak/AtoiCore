@@ -5,11 +5,11 @@
 %define CODE_OFFSET 0x7C00
 %define KERNEL_OFFSET 0x7E00
 
-KERNEL_CODE_SEGMENT equ code - gdt_start
-KERNEL_DATA_SEGMENT equ data - gdt_start
+KERNEL_CODE_SELECTOR equ code - gdt_start
+KERNEL_DATA_SELECTOR equ data - gdt_start
 
-global KERNEL_CODE_SEGMENT
-global KERNEL_DATA_SEGMENT
+global KERNEL_CODE_SELECTOR
+global KERNEL_DATA_SELECTOR
 
 
 bits 16
@@ -83,10 +83,10 @@ read_done:
     mov  eax, CR0
     or   eax, 1
     mov  CR0, eax
-    jmp KERNEL_CODE_SEGMENT:next
+    jmp KERNEL_CODE_SELECTOR:next
 bits 32
 next:
-    mov ax, KERNEL_DATA_SEGMENT
+    mov ax, KERNEL_DATA_SELECTOR
     mov ss, ax
     mov ds, ax
     mov es, ax

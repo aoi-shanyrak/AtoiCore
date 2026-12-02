@@ -1,10 +1,9 @@
 const std = @import("std");
-
-pub const NUM_VECTORS = 256;
-
-const kernel_code_segment = @extern(*const anyopaque, .{ .name = "KERNEL_CODE_SEGMENT" });
+const trampolines = @import("trampolines.zig");
 
 const InterruptVector = @import("interruptVector.zig").InterruptVector;
+
+var kernel_cs: u16 = 0;
 
 const IdtGate = packed struct(u64) {
     offset_low: u16,
@@ -23,14 +22,14 @@ const IdtPtr = packed struct {
     base: u32,
 };
 
-pub const Idt = struct {
-    entries: [NUM_VECTORS]IdtGate align(16),
+const Idt = struct {
+    entries: [InterruptVector.num_vectors]IdtGate align(16),
 
     pub fn setGate(self: *Idt, vec: u8, handler_addr: usize) void {
         const vector: InterruptVector = @fromBackingInt(@intCast(vec));
         self.entries[vec] = .{
             .offset_low = @truncate(handler_addr),
-            .segment_selector = @truncate(@intFromPtr(kernel_code_segment)),
+            .segment_selector = kernel_cs,
             .zero1 = 0,
             .type = @backingInt(vector.gateType()),
             .D = 1,
@@ -52,6 +51,16 @@ pub const Idt = struct {
             : .{ .memory = true });
     }
 };
+
+pub fn init(allocator: std.mem.Allocator, code_selector: u16) !void {
+    kernel_cs = code_selector;
+    const tramps = try trampolines.Trampolines.init(allocator);
+    const idt_ptr = try allocator.create(Idt);
+    for (0..InterruptVector.num_vectors) |i| {
+        idt_ptr.setGate(@intCast(i), tramps.vectorAddr(i));
+    }
+    idt_ptr.load();
+}
 
 comptime {
     std.debug.assert(@sizeOf(Idt) == 2048);
