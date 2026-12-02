@@ -19,5 +19,5 @@ pub fn setup(allocator: std.mem.Allocator) !void {
     }
     idt_ptr.load();
 
-    pic.init(.{});
+    pic.init(.{ .aeoi = true });
 }

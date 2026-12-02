@@ -1,6 +1,6 @@
 const std = @import("std");
 const ps2 = @import("ps2.zig");
-const interrupts = @import("interrupts");
+const interrupts = @import("cpu").interrupts;
 
 const Command = enum(u8) {
     set_leds = 0xED,

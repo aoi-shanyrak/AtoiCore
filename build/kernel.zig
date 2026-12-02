@@ -15,23 +15,28 @@ pub fn buildKernel(ctx: config.Context) *std.Build.Step.Compile {
 }
 
 fn createKernelModules(ctx: config.Context) *std.Build.Module {
-    const io_mod = module(ctx, "src/interrupts/io.zig", &.{});
+    const io_mod = module(ctx, "src/cpu/io.zig", &.{});
     const panic_mod = module(ctx, "src/kernel/panic.zig", &.{});
 
-    const int_mod = module(ctx, "src/interrupts/interrupts.zig", &.{
+    const int_mod = module(ctx, "src/cpu/interrupts/interrupts.zig", &.{
         .{ .name = "panic", .module = panic_mod },
         .{ .name = "io", .module = io_mod },
+    });
+
+    const cpu_mod = module(ctx, "src/cpu/cpu.zig", &.{
+        .{ .name = "io", .module = io_mod },
+        .{ .name = "interrupts", .module = int_mod },
     });
 
     const drivers_mod = module(ctx, "src/drivers/drivers.zig", &.{
         .{ .name = "io", .module = io_mod },
-        .{ .name = "interrupts", .module = int_mod },
+        .{ .name = "cpu", .module = cpu_mod },
     });
 
     return module(ctx, "src/kernel/main.zig", &.{
+        .{ .name = "cpu", .module = cpu_mod },
         .{ .name = "panic", .module = panic_mod },
         .{ .name = "drivers", .module = drivers_mod },
-        .{ .name = "interrupts", .module = int_mod },
     });
 }
 

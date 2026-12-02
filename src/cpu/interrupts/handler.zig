@@ -70,7 +70,7 @@ fn onUnhandledInterrupt(vector: InterruptVector, ctx: *Context) void {
             int_name,
             ctx.cs,
             ctx.eip,
-            ctx.*,
+            ctx,
         }) catch {};
     }
     panic.halt();

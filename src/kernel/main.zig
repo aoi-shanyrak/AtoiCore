@@ -1,8 +1,8 @@
 const std = @import("std");
+const cpu = @import("cpu");
 const kpanic = @import("panic");
 const drivers = @import("drivers");
 const printer = @import("printer.zig");
-const interrupts = @import("interrupts");
 
 const allocator_undead = @import("arena.zig");
 
@@ -22,7 +22,7 @@ fn kernelSetup() void {
     printer.initPrinter();
     kpanic.setWriter(printer.getWriter());
 
-    interrupts.setup(allocator) catch unreachable;
+    cpu.interrupts.setup(allocator) catch unreachable;
 
     drivers.pit.init(100) catch unreachable;
     drivers.ps2.init() catch unreachable;
