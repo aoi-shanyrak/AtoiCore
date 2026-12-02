@@ -25,7 +25,7 @@ const IdtPtr = packed struct {
 const Idt = struct {
     entries: [InterruptVector.num_vectors]IdtGate align(16),
 
-    pub fn setGate(self: *Idt, vec: u8, handler_addr: usize) void {
+    fn setGate(self: *Idt, vec: u8, handler_addr: usize) void {
         const vector: InterruptVector = @fromBackingInt(@intCast(vec));
         self.entries[vec] = .{
             .offset_low = @truncate(handler_addr),
@@ -40,7 +40,7 @@ const Idt = struct {
         };
     }
 
-    pub fn load(self: *Idt) void {
+    fn load(self: *Idt) void {
         const ptr = IdtPtr{
             .limit = @sizeOf(@TypeOf(self.entries)) - 1,
             .base = @intFromPtr(&self.entries),

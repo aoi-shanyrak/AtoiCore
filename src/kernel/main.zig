@@ -22,7 +22,7 @@ fn kernelSetup() void {
     printer.initPrinter();
     kpanic.setWriter(printer.getWriter());
 
-    cpu.interrupts.setup(allocator) catch unreachable;
+    cpu.init(allocator) catch unreachable;
 
     drivers.pit.init(100) catch unreachable;
     drivers.ps2.init() catch unreachable;

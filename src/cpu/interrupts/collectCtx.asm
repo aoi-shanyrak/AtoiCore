@@ -29,10 +29,10 @@ collect_ctx:
     mov fs, ax
     mov gs, ax
 
-    mov  eax, esp
+    mov  ebx, esp
     and  esp, 0xFFFFFFF0
     sub  esp, 12
-    push eax
+    push ebx
     call universal_handler
     pop  esp
 

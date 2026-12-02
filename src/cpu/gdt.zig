@@ -1,6 +1,6 @@
 const std = @import("std");
 
-const Selectors = enum(u16) {
+pub const Selectors = enum(u16) {
     kernel_code = 0x08,
     kernel_data = 0x10,
     user_code = 0x18 + 3,
@@ -47,11 +47,11 @@ const Descriptor = packed struct(u64) {
         },
     };
 
-    pub fn nullDesc() Descriptor {
+    fn nullDesc() Descriptor {
         return @bitCast(@as(u64, 0));
     }
 
-    pub fn flatSegment(dpl: u2, executable: bool) Descriptor {
+    fn flatSegment(dpl: u2, executable: bool) Descriptor {
         return .{
             .limit_low = 0xFFFF,
             .base_low = 0,
@@ -75,7 +75,7 @@ const Descriptor = packed struct(u64) {
         };
     }
 
-    pub fn tssSegment(base: u32, limit: u20) Descriptor {
+    fn tssSegment(base: u32, limit: u20) Descriptor {
         return .{
             .limit_low = @truncate(limit),
             .base_low = @truncate(base),
@@ -101,6 +101,49 @@ const Gdtr = packed struct {
     limit: u16,
     base: u32,
 };
+
+var entries: [6]Descriptor align(8) = .{
+    Descriptor.nullDesc(),
+    Descriptor.flatSegment(0, true),
+    Descriptor.flatSegment(0, false),
+    Descriptor.flatSegment(3, true),
+    Descriptor.flatSegment(3, false),
+    Descriptor.nullDesc(),
+};
+
+pub fn init(tss_base: u32, tss_limit: u20) void {
+    entries[5] = Descriptor.tssSegment(tss_base, tss_limit);
+    load();
+    loadTss();
+}
+
+pub fn load() void {
+    const gdtr = Gdtr{
+        .limit = @sizeOf(@TypeOf(entries)) - 1,
+        .base = @intFromPtr(&entries),
+    };
+    asm volatile (
+        \\lgdt (%[gdtr])
+        \\ljmp %[code_sel], $1f
+        \\1:
+        \\mov %[data_sel], %%ds
+        \\mov %[data_sel], %%es
+        \\mov %[data_sel], %%fs
+        \\mov %[data_sel], %%gs
+        \\mov %[data_sel], %%ss
+        :
+        : [gdtr] "r" (&gdtr),
+          [code_sel] "i" (@backingInt(Selectors.kernel_code)),
+          [data_sel] "r" (@backingInt(Selectors.kernel_data)),
+        : .{ .memory = true });
+}
+
+pub fn loadTss() void {
+    asm volatile ("ltr %[tss_sel]"
+        :
+        : [tss_sel] "r" (@backingInt(Selectors.tss)),
+    );
+}
 
 comptime {
     std.debug.assert(@bitSizeOf(Descriptor) == 64);

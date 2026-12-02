@@ -1,5 +1,4 @@
 const std = @import("std");
-const idt = @import("idt.zig");
 const pic = @import("pic.zig");
 const panic = @import("panic");
 
@@ -9,9 +8,9 @@ const InterruptVector = @import("interruptVector.zig").InterruptVector;
 pub const HandlerFn = *const fn (ctx: *Context) void;
 
 pub const HandlerTable = struct {
-    entries: [idt.NUM_VECTORS]?HandlerFn,
+    entries: [InterruptVector.num_vectors]?HandlerFn,
 
-    pub fn init(allocator: std.mem.Allocator) !*HandlerTable {
+    fn init(allocator: std.mem.Allocator) !*HandlerTable {
         const self = try allocator.create(HandlerTable);
         @memset(&self.entries, null);
         return self;
