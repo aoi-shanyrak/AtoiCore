@@ -41,6 +41,9 @@ export fn universal_handler(ctx: *Context) callconv(.c) void {
     const vec: u8 = @truncate(ctx.vector);
     const vector: InterruptVector = @fromBackingInt(@intCast(vec));
 
+    if (vector.toPicIrq()) |irq| {
+        if (pic.isSpurious(irq)) return;
+    }
     if (table) |t| {
         if (t.get(vector)) |handler| {
             handler(ctx);

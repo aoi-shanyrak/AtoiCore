@@ -1,4 +1,5 @@
 const gdt = @import("gdt.zig");
+const cpuid = @import("cpuid.zig");
 
 const ModelSpecificRegisters = enum(u32) {
     sysenter_cs_ia32 = 0x174,
@@ -7,6 +8,7 @@ const ModelSpecificRegisters = enum(u32) {
 };
 
 pub fn initSyscall(kernel_stack_top: u32) void {
+    if (!cpuid.hasSysexit()) @panic("CPU does not support SYSENTER/SYSEXIT or MSR instructions");
     wrmsr32(ModelSpecificRegisters.sysenter_cs_ia32, gdt.Selectors.kernel_code);
     wrmsr32(ModelSpecificRegisters.sysenter_eip_ia32, @intFromPtr(&syscallEntry));
     wrmsr32(ModelSpecificRegisters.sysenter_esp_ia32, kernel_stack_top);
