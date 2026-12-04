@@ -1,6 +1,6 @@
 const io = @import("io");
 const std = @import("std");
-const interrupts = @import("interrupts");
+const interrupts = @import("cpu").interrupts;
 
 const BASE_FREQUENCY: u32 = 1_193_182;
 
