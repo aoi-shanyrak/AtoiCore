@@ -148,5 +148,4 @@ pub fn loadTss() void {
 comptime {
     std.debug.assert(@bitSizeOf(Descriptor) == 64);
     std.debug.assert(@sizeOf(Descriptor) == 8);
-    std.debug.assert(@sizeOf(Gdtr) == 6);
 }

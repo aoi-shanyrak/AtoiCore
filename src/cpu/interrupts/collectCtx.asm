@@ -3,7 +3,7 @@ bits 32
 section .text
 
 extern universal_handler
-extern KERNEL_DATA_SEGMENT
+extern KERNEL_DATA_SELECTOR
 
 global collect_ctx
 global collect_ctx_noerr
@@ -23,7 +23,7 @@ collect_ctx:
     pusha
 
     cld
-    mov ax, KERNEL_DATA_SEGMENT
+    mov ax, KERNEL_DATA_SELECTOR
     mov ds, ax
     mov es, ax
     mov fs, ax

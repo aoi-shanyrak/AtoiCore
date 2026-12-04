@@ -318,8 +318,9 @@ pub const Keyboard = struct {
     fn emitEvent(self: *Keyboard, key: KeyCode, is_pressed: bool) ?KeyEvent {
         if (key != .pause) {
             if (is_pressed) {
+                const was_pressed = self.pressed_keys.contains(key);
                 self.pressed_keys.insert(key);
-                if (self.toggleLock(key)) {
+                if (!was_pressed and self.toggleLock(key)) {
                     self.leds_dirty.store(true, .release);
                 }
             } else {
@@ -636,7 +637,7 @@ const set1_extended = init: {
     break :init t;
 };
 
-fn mapToAscii(key: KeyCode, mods: Modifiers) ?u8 {
+pub fn mapToAscii(key: KeyCode, mods: Modifiers) ?u8 {
     const upper = mods.shift != mods.caps_lock;
     switch (key) {
         .a => return if (upper) 'A' else 'a',
