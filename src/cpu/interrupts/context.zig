@@ -64,10 +64,16 @@ pub const Context = extern struct {
     cs: u32,
     eflags: Eflags,
 
+    user_esp: u32,
+    user_ss: u32,
+
     pub fn format(
         self: *const Context,
         writer: *std.Io.Writer,
     ) std.Io.Writer.Error!void {
+        if ((self.cs & 3) == 3) {
+            try writer.print("    User SS: 0x{x:0>4} User ESP: 0x{x:0>8}\n", .{ self.user_ss, self.user_esp });
+        }
         try writer.print(
             \\Registers:
             \\    EAX: 0x{x:0>8} EBX: 0x{x:0>8} ECX: 0x{x:0>8} EDX: 0x{x:0>8}

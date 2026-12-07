@@ -1,6 +1,7 @@
 const io = @import("io");
 const std = @import("std");
-const interrupts = @import("interrupts");
+const lib = @import("lib");
+const interrupts = @import("cpu").interrupts;
 
 const BASE_FREQUENCY: u32 = 1_193_182;
 
@@ -13,6 +14,8 @@ const Port = enum(u16) {
     channel1 = 0x41,
     channel2 = 0x42,
     command = 0x43,
+
+    const toU16 = lib.bits.makeToU16(@This());
 };
 
 const Channel = enum(u2) {
@@ -48,6 +51,8 @@ const ControlWord = packed struct(u8) {
     mode: OperatingMode,
     access: AccessMode,
     channel: Channel,
+
+    const toByte = lib.bits.makeToByte(@This());
 };
 
 pub const Error = error{
@@ -68,10 +73,10 @@ pub fn init(freq_hz: u32) Error!void {
         .bcd = .binary,
     };
 
-    io.outb(@backingInt(Port.command), @bitCast(cmd));
+    io.outb(Port.command.toU16(), cmd.toByte());
 
-    io.outb(@backingInt(Port.channel0), @truncate(div));
-    io.outb(@backingInt(Port.channel0), @truncate(div >> 8));
+    io.outb(Port.channel0.toU16(), @truncate(div));
+    io.outb(Port.channel0.toU16(), @truncate(div >> 8));
 
     interrupts.handler.register(.timer, onTimerIRQ);
     interrupts.pic.unmask(.timer);

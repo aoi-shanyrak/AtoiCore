@@ -1,5 +1,4 @@
 const std = @import("std");
-const idt = @import("idt.zig");
 const pic = @import("pic.zig");
 const panic = @import("panic");
 
@@ -9,9 +8,9 @@ const InterruptVector = @import("interruptVector.zig").InterruptVector;
 pub const HandlerFn = *const fn (ctx: *Context) void;
 
 pub const HandlerTable = struct {
-    entries: [idt.NUM_VECTORS]?HandlerFn,
+    entries: [InterruptVector.num_vectors]?HandlerFn,
 
-    pub fn init(allocator: std.mem.Allocator) !*HandlerTable {
+    fn init(allocator: std.mem.Allocator) !*HandlerTable {
         const self = try allocator.create(HandlerTable);
         @memset(&self.entries, null);
         return self;
@@ -42,6 +41,9 @@ export fn universal_handler(ctx: *Context) callconv(.c) void {
     const vec: u8 = @truncate(ctx.vector);
     const vector: InterruptVector = @fromBackingInt(@intCast(vec));
 
+    if (vector.toPicIrq()) |irq| {
+        if (pic.isSpurious(irq)) return;
+    }
     if (table) |t| {
         if (t.get(vector)) |handler| {
             handler(ctx);
@@ -70,7 +72,7 @@ fn onUnhandledInterrupt(vector: InterruptVector, ctx: *Context) void {
             int_name,
             ctx.cs,
             ctx.eip,
-            ctx.*,
+            ctx,
         }) catch {};
     }
     panic.halt();
