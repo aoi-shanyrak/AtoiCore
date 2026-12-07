@@ -25,7 +25,7 @@ const IdtPtr = packed struct {
 const Idt = struct {
     entries: [InterruptVector.num_vectors]IdtGate align(16),
 
-    fn setGate(self: *Idt, vec: u8, handler_addr: usize) void {
+    fn setGate(self: *Idt, vec: u8, handler_addr: usize, dpl: u2) void {
         const vector: InterruptVector = @fromBackingInt(@intCast(vec));
         self.entries[vec] = .{
             .offset_low = @truncate(handler_addr),
@@ -34,7 +34,7 @@ const Idt = struct {
             .type = @backingInt(vector.gateType()),
             .D = 1,
             .zero2 = 0,
-            .dpl = 0,
+            .dpl = dpl,
             .present = 1,
             .offset_high = @truncate(handler_addr >> 16),
         };
@@ -57,7 +57,8 @@ pub fn init(allocator: std.mem.Allocator, code_selector: u16) !void {
     const tramps = try trampolines.Trampolines.init(allocator);
     const idt_ptr = try allocator.create(Idt);
     for (0..InterruptVector.num_vectors) |i| {
-        idt_ptr.setGate(@intCast(i), tramps.vectorAddr(i));
+        const dpl: u2 = if (i == 0x80) 3 else 0;
+        idt_ptr.setGate(@intCast(i), tramps.vectorAddr(i), dpl);
     }
     idt_ptr.load();
 }

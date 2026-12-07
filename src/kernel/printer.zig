@@ -3,6 +3,8 @@ const vga = @import("drivers").vga;
 
 const TAB_WIDTH = 4;
 
+pub var update_cursor: bool = true;
+
 const Borders = struct {
     const top = 0;
     const bottom = vga.ROWS - 1;
@@ -31,7 +33,9 @@ const VgaWriter = struct {
             for (last_slice) |b| self.putchar(b);
             total_written += last_slice.len;
         }
-        vga.Cursor.set(self.cursor.x, self.cursor.y);
+        if (update_cursor) {
+            vga.Cursor.set(self.cursor.x, self.cursor.y);
+        }
         return total_written;
     }
 

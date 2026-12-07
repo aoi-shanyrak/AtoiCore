@@ -2,6 +2,7 @@ const std = @import("std");
 const kpanic = @import("panic");
 const setup = @import("setup.zig");
 const printer = @import("printer.zig");
+const experiments = @import("experiments.zig");
 
 const Shell = @import("shell.zig").Shell;
 
@@ -13,13 +14,5 @@ export fn kernelEntry() callconv(.c) noreturn {
 }
 
 fn main(allocator: std.mem.Allocator) noreturn {
-    const writer = printer.getWriter();
-    var shell = Shell.init(allocator, writer) catch unreachable;
-
-    shell.run();
-
-    writer.writeAll("System halted.\n") catch {};
-    while (true) {
-        asm volatile ("hlt");
-    }
+    experiments.run(allocator, .exp10_syscall_print_global) catch |e| @panic(@errorName(e));
 }
