@@ -12,7 +12,7 @@ const Ports = enum(u16) {
     control = 0x3D4,
     data = 0x3D5,
 
-    fn send(self: Ports, val: u8) void {
+    inline fn send(self: Ports, val: u8) void {
         const p = @backingInt(self);
         io.outb(p, val);
         io.wait();

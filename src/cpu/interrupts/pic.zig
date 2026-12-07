@@ -1,11 +1,16 @@
 const io = @import("io");
 const std = @import("std");
+const lib = @import("lib");
 
 pub const MASTER_VECTOR_OFFSET: u8 = 32;
 pub const SLAVE_VECTOR_OFFSET: u8 = 40;
 
 pub const IRQ_COUNT: u8 = 16;
 pub const LINES_PER_PIC: u8 = 8;
+
+const CASCADE_LINE: u4 = @intCast(@backingInt(Irq.cascade));
+const MASTER_CASCADE_MASK: u8 = @as(u8, 1) << CASCADE_LINE;
+const SLAVE_CASCADE_ID: u8 = CASCADE_LINE;
 
 pub const Irq = enum(u4) {
     timer = 0,
@@ -21,6 +26,14 @@ const Ports = enum(u16) {
     master_data = 0x21,
     slave_cmd = 0xA0,
     slave_data = 0xA1,
+
+    const toU16 = lib.bits.makeToU16(@This());
+
+    inline fn send(self: Ports, val: u8) void {
+        const p = self.toU16();
+        io.outb(p, val);
+        io.wait();
+    }
 };
 
 const Icw1 = packed struct(u8) {
@@ -30,6 +43,8 @@ const Icw1 = packed struct(u8) {
     level_triggered: bool = false,
     init: bool = true,
     _mcs80_3: u3 = 0,
+
+    const toByte = lib.bits.makeToByte(@This());
 };
 
 const Icw4 = packed struct(u8) {
@@ -37,6 +52,8 @@ const Icw4 = packed struct(u8) {
     aeoi: bool = false,
     fnm_234: u3 = 0,
     _res3: u3 = 0,
+
+    const toByte = lib.bits.makeToByte(@This());
 };
 
 const Ocw2 = packed struct(u8) {
@@ -49,6 +66,8 @@ const Ocw2 = packed struct(u8) {
         specific_eoi = 0b011,
         _,
     };
+
+    const toByte = lib.bits.makeToByte(@This());
 };
 
 const Ocw3 = packed struct(u8) {
@@ -65,11 +84,13 @@ const Ocw3 = packed struct(u8) {
         irr = 0b10,
         isr = 0b11,
     };
+
+    const toByte = lib.bits.makeToByte(@This());
 };
 
 pub const Config = struct {
     irq_mask: u16 = 0,
-    aeoi: bool = true,
+    aeoi: bool = false,
 };
 
 var cur_cfg: Config = .{};
@@ -77,70 +98,42 @@ var cur_cfg: Config = .{};
 pub fn init(cfg: Config) void {
     cur_cfg = cfg;
 
-    const icw1: u8 = @bitCast(Icw1{});
-    const icw4: u8 = @bitCast(Icw4{ .aeoi = cur_cfg.aeoi });
+    const icw1 = (Icw1{}).toByte();
+    const icw4 = (Icw4{ .aeoi = cur_cfg.aeoi }).toByte();
 
-    send(Ports.master_cmd, icw1);
-    send(Ports.slave_cmd, icw1);
+    Ports.master_cmd.send(icw1);
+    Ports.slave_cmd.send(icw1);
 
-    send(Ports.master_data, 0x20);
-    send(Ports.slave_data, 0x28);
+    Ports.master_data.send(MASTER_VECTOR_OFFSET);
+    Ports.slave_data.send(SLAVE_VECTOR_OFFSET);
 
-    send(Ports.master_data, 1 << 2);
-    send(Ports.slave_data, 2);
+    Ports.master_data.send(MASTER_CASCADE_MASK);
+    Ports.slave_data.send(SLAVE_CASCADE_ID);
 
-    send(Ports.master_data, icw4);
-    send(Ports.slave_data, icw4);
+    Ports.master_data.send(icw4);
+    Ports.slave_data.send(icw4);
 
     var irq_mask: u16 = ~cfg.irq_mask;
     if ((cfg.irq_mask & 0xFF00) != 0)
         irq_mask &= ~(@as(u16, 1) << 2);
-    send(Ports.master_data, @truncate(irq_mask));
-    send(Ports.slave_data, @truncate(irq_mask >> 8));
-}
-
-inline fn send(port: Ports, val: u8) void {
-    const p = @backingInt(port);
-    io.outb(p, val);
-    io.wait();
+    Ports.master_data.send(@truncate(irq_mask));
+    Ports.slave_data.send(@truncate(irq_mask >> 8));
 }
 
 pub fn sendEOI(irq: u8) void {
     if (cur_cfg.aeoi) return;
 
-    const eoi: u8 = @bitCast(Ocw2{ .cmd = .non_specific_eoi });
+    const eoi = (Ocw2{ .cmd = .non_specific_eoi }).toByte();
 
     if (irq >= LINES_PER_PIC)
-        send(Ports.slave_cmd, eoi);
-    send(Ports.master_cmd, eoi);
+        Ports.slave_cmd.send(eoi);
+    Ports.master_cmd.send(eoi);
 }
 
 fn sendEoiMaster() void {
     if (cur_cfg.aeoi) return;
-    const eoi: u8 = @bitCast(Ocw2{ .cmd = .non_specific_eoi });
-    send(Ports.master_cmd, eoi);
-}
-
-fn sendSpecificEoi(irq: u8) void {
-    if (cur_cfg.aeoi) return;
-
-    if (irq < LINES_PER_PIC) {
-        send(Ports.master_cmd, @bitCast(Ocw2{
-            .cmd = .specific_eoi,
-            .level = @intCast(irq),
-        }));
-    } else {
-        const slave_eoi: u8 = @bitCast(Ocw2{
-            .cmd = .specific_eoi,
-            .level = @intCast(irq - LINES_PER_PIC),
-        });
-        const master_cascade_eoi: u8 = @bitCast(Ocw2{
-            .cmd = .specific_eoi,
-            .level = @intCast(Irq.cascade),
-        });
-        send(Ports.slave_cmd, slave_eoi);
-        send(Ports.master_cmd, master_cascade_eoi);
-    }
+    const eoi = (Ocw2{ .cmd = .non_specific_eoi }).toByte();
+    Ports.master_cmd.send(eoi);
 }
 
 pub fn isSpurious(irq: Irq) bool {
@@ -152,9 +145,9 @@ pub fn isSpurious(irq: Irq) bool {
         .spurious_slave => {
             if (getISR() & (1 << @backingInt(Irq.spurious_slave)) == 0) {
                 sendEoiMaster();
-                return false;
+                return true;
             }
-            return true;
+            return false;
         },
 
         else => {
@@ -168,12 +161,12 @@ fn getISR() u16 {
 }
 
 fn readReg(reg: Ocw3.ReadRegCmd) u16 {
-    const cmd: u8 = @bitCast(Ocw3{ .read_reg = reg });
-    send(Ports.master_cmd, cmd);
-    send(Ports.slave_cmd, cmd);
+    const cmd = (Ocw3{ .read_reg = reg }).toByte();
+    Ports.master_cmd.send(cmd);
+    Ports.slave_cmd.send(cmd);
 
-    const master: u16 = io.inb(@backingInt(Ports.master_cmd));
-    const slave: u16 = io.inb(@backingInt(Ports.slave_cmd));
+    const master: u16 = io.inb(Ports.master_cmd.toU16());
+    const slave: u16 = io.inb(Ports.slave_cmd.toU16());
     return (slave << 8) | master;
 }
 
@@ -181,10 +174,10 @@ pub fn mask(irq: Irq) void {
     const line = @backingInt(irq);
     if (line < LINES_PER_PIC) {
         const bit: u8 = @as(u8, 1) << @intCast(line);
-        send(Ports.master_data, io.inb(@backingInt(Ports.master_data)) | bit);
+        Ports.master_data.send(io.inb(Ports.master_data.toU16()) | bit);
     } else {
         const bit: u8 = @as(u8, 1) << @intCast(line - LINES_PER_PIC);
-        send(Ports.slave_data, io.inb(@backingInt(Ports.slave_data)) | bit);
+        Ports.slave_data.send(io.inb(Ports.slave_data.toU16()) | bit);
     }
 }
 
@@ -192,12 +185,11 @@ pub fn unmask(irq: Irq) void {
     const line = @backingInt(irq);
     if (line < LINES_PER_PIC) {
         const bit: u8 = @as(u8, 1) << @intCast(line);
-        send(Ports.master_data, io.inb(@backingInt(Ports.master_data)) & ~bit);
+        Ports.master_data.send(io.inb(Ports.master_data.toU16()) & ~bit);
     } else {
-        const cascade_bit: u8 = @as(u8, 1) << @backingInt(Irq.cascade);
-        send(Ports.master_data, io.inb(@backingInt(Ports.master_data)) & ~cascade_bit);
+        Ports.master_data.send(io.inb(Ports.master_data.toU16()) & ~MASTER_CASCADE_MASK);
 
         const bit: u8 = @as(u8, 1) << @intCast(line - LINES_PER_PIC);
-        send(Ports.slave_data, io.inb(@backingInt(Ports.slave_data) & ~bit));
+        Ports.slave_data.send(io.inb(Ports.slave_data.toU16()) & ~bit);
     }
 }

@@ -3,7 +3,7 @@ const printer = @import("printer.zig");
 
 const LineReader = @import("lineReader.zig").LineReader;
 
-const PROMPT = "kernel >";
+const PROMPT = "kernel > ";
 
 const Command = struct {
     name: []const u8,
