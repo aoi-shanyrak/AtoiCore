@@ -12,7 +12,7 @@ const ModelSpecificRegisters = enum(u32) {
 
 pub fn initSyscall(kernel_stack_top: u32) void {
     if (!cpuid.hasSysexit()) @panic("CPU does not support SYSENTER/SYSEXIT or MSR instructions");
-    wrmsr32(ModelSpecificRegisters.sysenter_cs_ia32.toU32(), gdt.Selectors.kernel_code);
+    wrmsr32(ModelSpecificRegisters.sysenter_cs_ia32.toU32(), gdt.Selectors.kernel_code.toU16());
     wrmsr32(ModelSpecificRegisters.sysenter_eip_ia32.toU32(), @intFromPtr(&syscallEntry));
     wrmsr32(ModelSpecificRegisters.sysenter_esp_ia32.toU32(), kernel_stack_top);
 }

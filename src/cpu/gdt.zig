@@ -1,4 +1,5 @@
 const std = @import("std");
+const lib = @import("lib");
 
 pub const Selectors = enum(u16) {
     kernel_code = 0x08,
@@ -6,6 +7,8 @@ pub const Selectors = enum(u16) {
     user_code = 0x18 + 3,
     user_data = 0x20 + 3,
     tss = 0x28,
+
+    pub const toU16 = lib.bits.makeToU16(@This());
 };
 
 const Descriptor = packed struct(u64) {

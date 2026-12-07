@@ -1,4 +1,5 @@
 pub const io = @import("io");
+pub const userspace = @import("userspace.zig");
 pub const interrupts = @import("interrupts");
 
 const std = @import("std");
@@ -11,6 +12,7 @@ var kernel_tss: *tss.Tss = undefined;
 
 pub fn init(allocator: std.mem.Allocator) !void {
     try initSegmentation(allocator);
+    userspace.initSyscall(@intFromPtr(kernel_stack_top));
     try interrupts.init(allocator, @backingInt(gdt.Selectors.kernel_code));
 }
 
