@@ -1,17 +1,20 @@
+const lib = @import("lib");
 const gdt = @import("gdt.zig");
 const cpuid = @import("cpuid.zig");
 
 const ModelSpecificRegisters = enum(u32) {
     sysenter_cs_ia32 = 0x174,
-    sysenter_eip_ia32 = 0x175,
-    sysenter_esp_ia32 = 0x176,
+    sysenter_esp_ia32 = 0x175,
+    sysenter_eip_ia32 = 0x176,
+
+    const toU32 = lib.bits.makeToU32(@This());
 };
 
 pub fn initSyscall(kernel_stack_top: u32) void {
     if (!cpuid.hasSysexit()) @panic("CPU does not support SYSENTER/SYSEXIT or MSR instructions");
-    wrmsr32(ModelSpecificRegisters.sysenter_cs_ia32, gdt.Selectors.kernel_code);
-    wrmsr32(ModelSpecificRegisters.sysenter_eip_ia32, @intFromPtr(&syscallEntry));
-    wrmsr32(ModelSpecificRegisters.sysenter_esp_ia32, kernel_stack_top);
+    wrmsr32(ModelSpecificRegisters.sysenter_cs_ia32.toU32(), gdt.Selectors.kernel_code);
+    wrmsr32(ModelSpecificRegisters.sysenter_eip_ia32.toU32(), @intFromPtr(&syscallEntry));
+    wrmsr32(ModelSpecificRegisters.sysenter_esp_ia32.toU32(), kernel_stack_top);
 }
 
 // eax - num syscall

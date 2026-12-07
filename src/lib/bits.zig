@@ -10,6 +10,11 @@ pub fn makeToU16(comptime Self: type) fn (Self) u16 {
     return makeToInt(Self);
 }
 
+pub fn makeToU32(comptime Self: type) fn (Self) u16 {
+    comptime std.debug.assert(BackingInt(Self) == u32);
+    return makeToInt(Self);
+}
+
 fn makeToInt(comptime Self: type) fn (Self) BackingInt(Self) {
     const Int = BackingInt(Self);
     return switch (@typeInfo(Self)) {
