@@ -1,4 +1,5 @@
 const io = @import("io");
+const lib = @import("lib");
 
 const Port = struct {
     const data: u16 = 0x60;
@@ -26,6 +27,8 @@ const CommandByte = packed struct(u8) {
     disable_port2: bool,
     translation: bool,
     _res1: u1,
+
+    const toByte = lib.bits.makeToByte(@This());
 };
 
 const ControllerCmd = enum(u8) {
@@ -37,6 +40,8 @@ const ControllerCmd = enum(u8) {
     test_port1 = 0xAB,
     disable_port1 = 0xAD,
     enable_port1 = 0xAE,
+
+    const toByte = lib.bits.makeToByte(@This());
 };
 
 const SELF_TEST_OK: u8 = 0x55;
@@ -93,17 +98,17 @@ fn testPort1() Error!void {
 
 fn readConfig() Error!CommandByte {
     try sendCommand(.read_config);
-    return @bitCast(try readData());
+    return @fromBackingInt(try readData());
 }
 
 fn writeConfig(cfg: CommandByte) Error!void {
     try sendCommand(.write_config);
-    try writeData(@bitCast(cfg));
+    try writeData(cfg.toByte());
 }
 
 fn sendCommand(cmd: ControllerCmd) Error!void {
     try waitInputEmpty();
-    io.outb(Port.command, @backingInt(cmd));
+    io.outb(Port.command, cmd.toByte());
 }
 
 pub fn readData() Error!u8 {

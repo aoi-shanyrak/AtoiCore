@@ -35,6 +35,8 @@ pub const InterruptVector = enum(u8) {
     pic_cascade = fromPicIrq(.cascade),
     _,
 
+    pub const num_vectors = 256;
+
     fn fromPicIrq(irq: pic.Irq) u8 {
         return pic.MASTER_VECTOR_OFFSET + @as(u8, @backingInt(irq));
     }

@@ -1,6 +1,7 @@
 const std = @import("std");
+const lib = @import("lib");
 const ps2 = @import("ps2.zig");
-const interrupts = @import("interrupts");
+const interrupts = @import("cpu").interrupts;
 
 const Command = enum(u8) {
     set_leds = 0xED,
@@ -13,6 +14,8 @@ const Command = enum(u8) {
     set_defaults = 0xF6,
     resend = 0xFE,
     reset = 0xFF,
+
+    const toByte = lib.bits.makeToByte(@This());
 };
 
 const Response = enum(u8) {
@@ -32,9 +35,7 @@ const ScanCodeSet = enum(u8) {
     set_2 = 2,
     set_3 = 3,
 
-    pub fn toByte(self: ScanCodeSet) u8 {
-        return @backingInt(self);
-    }
+    const toByte = lib.bits.makeToByte(@This());
 };
 
 const LedState = packed struct(u8) {
@@ -43,9 +44,7 @@ const LedState = packed struct(u8) {
     caps_lock: bool = false,
     _res: u5 = 0,
 
-    pub fn toByte(self: LedState) u8 {
-        return @bitCast(self);
-    }
+    const toByte = lib.bits.makeToByte(@This());
 };
 
 const TypematicConfig = packed struct(u8) {
@@ -67,9 +66,7 @@ const TypematicConfig = packed struct(u8) {
         ms_1000 = 0b11,
     };
 
-    pub fn toByte(self: TypematicConfig) u8 {
-        return @bitCast(self);
-    }
+    const toByte = lib.bits.makeToByte(@This());
 };
 
 const BUFFER_CAPACITY = 64;
@@ -164,11 +161,11 @@ fn setTypematic(cfg: TypematicConfig) Error!void {
 }
 
 fn sendCommand(cmd: Command) Error!void {
-    try sendPacket(&.{@backingInt(cmd)});
+    try sendPacket(&.{cmd.toByte()});
 }
 
 fn sendCommandWithData(cmd: Command, data: u8) Error!void {
-    try sendPacket(&.{ @backingInt(cmd), data });
+    try sendPacket(&.{ cmd.toByte(), data });
 }
 
 fn sendPacket(bytes: []const u8) Error!void {
@@ -318,8 +315,9 @@ pub const Keyboard = struct {
     fn emitEvent(self: *Keyboard, key: KeyCode, is_pressed: bool) ?KeyEvent {
         if (key != .pause) {
             if (is_pressed) {
+                const was_pressed = self.pressed_keys.contains(key);
                 self.pressed_keys.insert(key);
-                if (self.toggleLock(key)) {
+                if (!was_pressed and self.toggleLock(key)) {
                     self.leds_dirty.store(true, .release);
                 }
             } else {
@@ -636,7 +634,7 @@ const set1_extended = init: {
     break :init t;
 };
 
-fn mapToAscii(key: KeyCode, mods: Modifiers) ?u8 {
+pub fn mapToAscii(key: KeyCode, mods: Modifiers) ?u8 {
     const upper = mods.shift != mods.caps_lock;
     switch (key) {
         .a => return if (upper) 'A' else 'a',

@@ -1,49 +1,25 @@
 const std = @import("std");
 const kpanic = @import("panic");
-const drivers = @import("drivers");
+const setup = @import("setup.zig");
 const printer = @import("printer.zig");
-const interrupts = @import("interrupts");
 
-const allocator_undead = @import("arena.zig");
+const Shell = @import("shell.zig").Shell;
 
 pub const panic = std.debug.FullPanic(kpanic.zigPanic);
 
-var kernel_arena: allocator_undead.Arena = undefined;
-
 export fn kernelEntry() callconv(.c) noreturn {
-    _ = kernelSetup();
-    main();
+    const allocator = setup.kernelSetup();
+    main(allocator);
 }
 
-fn kernelSetup() void {
-    kernel_arena.init();
-    const allocator = kernel_arena.allocator();
-
-    printer.initPrinter();
-    kpanic.setWriter(printer.getWriter());
-
-    interrupts.setup(allocator) catch unreachable;
-
-    drivers.pit.init(100) catch unreachable;
-    drivers.ps2.init() catch unreachable;
-    drivers.keyboard.init(allocator) catch unreachable;
-
-    asm volatile ("sti");
-}
-
-fn main() noreturn {
+fn main(allocator: std.mem.Allocator) noreturn {
     const writer = printer.getWriter();
+    var shell = Shell.init(allocator, writer) catch unreachable;
 
+    shell.run();
+
+    writer.writeAll("System halted.\n") catch {};
     while (true) {
-        while (drivers.keyboard.pollEvent()) |ev| {
-            if (!ev.pressed) continue;
-
-            if (ev.char) |ch| {
-                writer.writeByte(ch) catch {};
-            } else {
-                writer.print("[{s}]", .{@tagName(ev.key)}) catch {};
-            }
-        }
+        asm volatile ("hlt");
     }
-    asm volatile ("hlt");
 }

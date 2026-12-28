@@ -11,10 +11,18 @@ SECTIONS
     .text   : { *(.text) *(.text.*) }
     .rodata : { *(.rodata) *(.rodata.*) }
     .data   : { *(.data)   *(.data.*)   }
-    .bss    : { *(.bss)    *(COMMON)    }
+    .bss    : {
+        __bss_start = .;
+        *(.bss)
+        *(.bss.*)
+        *(COMMON)
+        __bss_end = .;
+    }
 
     . = ALIGN(16);
-    __kernel_end = .;                
+    __kernel_end = .;    
+
+    ASSERT(__kernel_end <= 0x80000, "Kernel exceeds memory before EBDA")            
 
     /DISCARD/ : {
     *(.eh_frame)

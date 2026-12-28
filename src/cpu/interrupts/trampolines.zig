@@ -2,7 +2,7 @@ const std = @import("std");
 
 const InterruptVector = @import("interruptVector.zig").InterruptVector;
 
-const NUM_VECTORS = @import("idt.zig").NUM_VECTORS;
+const NUM_VECTORS = InterruptVector.num_vectors;
 
 const STUB_INTERVAL = 30;
 const JMP_REL32_SIZE = 5;
@@ -53,10 +53,10 @@ pub fn emitTrampolines(
     noerr_target: usize,
 ) !void {
     const err_stub_addr = base;
-    try writeJmpRel32(writer, err_stub_addr, err_target);
+    try writeJmpRel32(writer, base, err_target);
 
     var last_noerr_stub_addr = base + writer.end;
-    try writeJmpRel32(writer, last_noerr_stub_addr, noerr_target);
+    try writeJmpRel32(writer, base, noerr_target);
 
     for (0..NUM_VECTORS) |i| {
         const vec: u8 = @intCast(i);
